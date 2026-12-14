@@ -1,6 +1,9 @@
+import applicationsRouter from "./routes/applications";
 import express from "express";
 import { prisma } from "./db";
 const app = express();
+app.use(express.json());
+app.use("/applications", applicationsRouter);
 const PORT = 3000;
 app.get("/health", (req, res) => {
   res.json({ status: "ok" });
