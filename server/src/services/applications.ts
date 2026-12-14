@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { prisma } from "../db";
 
-function hashPosting(text: string): string {
+export function hashPosting(text: string): string {
   return createHash("sha256").update(text.trim()).digest("hex");
 }
 
