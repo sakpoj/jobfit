@@ -5,7 +5,7 @@ import { prisma } from "../db";
 import { hashPosting } from "./applications";
 
 // Bump this whenever the prompt or schema changes, so old cached answers get redone.
-const PROMPT_VERSION = 3;
+const PROMPT_VERSION = 4;
 
 // A list where you only need some of the skills, e.g. "AWS, GCP, or Azure" (need 1).
 const skillGroupSchema = z.object({
@@ -48,6 +48,8 @@ Rules:
 - Skills must be technical: languages, frameworks, databases, tools, platforms. Never include soft skills like communication, teamwork, or problem-solving.
 - Split combined items: "Node.js/Express" -> "Node.js" and "Express".
 - Use the common name: "ReactJS" -> "React", "Golang" -> "Go".
+- An acronym and its full name are one skill: write "RAG", not both "retrieval-augmented generation" and "RAG".
+- Never list the same skill twice anywhere in the answer.
 - requiredSkills are must-haves. preferredSkills are "nice to have" / "bonus" / "a plus".
 - Some lists are alternatives where you don't need every skill. Put each one in skillGroups instead of requiredSkills/preferredSkills:
   - "several of the following: A, B, C, D" -> { "skills": ["A","B","C","D"], "need": 3 }

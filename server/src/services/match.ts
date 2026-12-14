@@ -162,11 +162,14 @@ export function scoreMatch(analysis: Analysis, resumeText: string, userGpa: numb
   else if (reqRatio !== null) ratio = reqRatio;
   else if (prefRatio !== null) ratio = prefRatio;
 
+  // Remove duplicates, in case the AI put the same skill in two places.
+  const unique = (list: string[]) => [...new Set(list)];
+
   return {
     score: Math.round(100 * ratio),
-    matchedSkills,
-    missingRequired,
-    missingPreferred,
+    matchedSkills: unique(matchedSkills),
+    missingRequired: unique(missingRequired),
+    missingPreferred: unique(missingPreferred),
     flags: buildFlags(analysis, userGpa),
   };
 }

@@ -84,3 +84,14 @@ test("unknown GPA is only a warning", () => {
 test("a posting with no requirements has no flags", () => {
   assert.equal(buildFlags(makeAnalysis(), 3.5).length, 0);
 });
+
+test("a skill matched twice only shows once", () => {
+  const analysis = makeAnalysis({
+    skillGroups: [
+      { skills: ["LLM APIs", "OpenAI"], need: 1, required: false },
+      { skills: ["LLM APIs", "RAG"], need: 1, required: false },
+    ],
+  });
+  const result = scoreMatch(analysis, "Integrated Google Gemini", null);
+  assert.deepEqual(result.matchedSkills, ["LLM APIs"]);
+});
