@@ -10,6 +10,7 @@ function makeAnalysis(changes: Partial<Analysis> = {}): Analysis {
     company: null,
     requiredSkills: [],
     preferredSkills: [],
+    anyOfSkills: [],
     minYearsExperience: null,
     minGpa: null,
     clearanceRequired: false,
@@ -58,4 +59,18 @@ test("unknown GPA is only a warning", () => {
 
 test("a posting with no requirements has no flags", () => {
   assert.equal(buildFlags(makeAnalysis(), 3.5).length, 0);
+});
+
+test("ReactJS matches React", () => {
+  assert.equal(resumeHasSkill("Built the UI in React", "ReactJS"), true);
+});
+
+test("having 3 of a 'several of' list is full credit", () => {
+  const analysis = makeAnalysis({ anyOfSkills: ["Java", "Python", "React", "MongoDB", "CSS"] });
+  const result = scoreMatch(analysis, "Java, Python, React", null);
+  assert.equal(result.score, 100);
+});
+
+test("Kubernetes node groups is not Node.js", () => {
+  assert.equal(resumeHasSkill("Provisioned managed node groups on EKS", "Node.js"), false);
 });

@@ -4,12 +4,16 @@ import { z } from "zod";
 import { prisma } from "../db";
 import { hashPosting } from "./applications";
 
+// Bump this whenever the prompt or schema changes, so old cached answers get redone.
+const PROMPT_VERSION = 2;
+
 // The "form" the AI must fill out. null means "the posting doesn't say."
 export const analysisSchema = z.object({
   title: z.string(),
   company: z.string().nullable(),
   requiredSkills: z.array(z.string()),
   preferredSkills: z.array(z.string()),
+  anyOfSkills: z.array(z.string()),
   minYearsExperience: z.number().nullable(),
   minGpa: z.number().nullable(),
   clearanceRequired: z.boolean(),
@@ -33,9 +37,13 @@ function buildPrompt(postingText: string): string {
 Read the posting below and fill in every field.
 Rules:
 - Only use what the posting actually says. Never guess.
-- If something isn't mentioned, use null (or false for clearance/citizenship).
-- minYearsExperience: the smallest number of years required, e.g. "2+ years" -> 2.
-- requiredSkills are must-haves. preferredSkills are "nice to have" / "bonus".
+- If something isn't mentioned, use null (or false for clearance/citizenship, [] for lists).
+- Skills must be technical: languages, frameworks, databases, tools, platforms. Never include soft skills like communication, teamwork, or problem-solving.
+- Split combined items: "Node.js/Express" -> "Node.js" and "Express".
+- Use the common name: "ReactJS" -> "React", "Golang" -> "Go".
+- requiredSkills are must-haves. preferredSkills are "nice to have" / "bonus" / "a plus".
+- If the posting lists skills with "several of", "any of", "some of", or "one or more of", put that list in anyOfSkills, not requiredSkills. No single one of them is mandatory.
+- minYearsExperience: the smallest number of years required, e.g. "2+ years" -> 2, "6 months" -> 0.5.
 - Salary as plain yearly numbers, e.g. 95000.
 
 JOB POSTING:
@@ -67,9 +75,10 @@ async function askModel(postingText: string): Promise<Analysis | null> {
 export async function analyzePosting(postingText: string) {
   const hash = hashPosting(postingText);
 
-  // 1. Cache: already analyzed this exact posting? Reuse it. Free and instant.
+  // 1. Cache: reuse the saved answer, but only if it came from the current prompt version.
   const existing = await prisma.job.findUnique({ where: { postingHash: hash } });
-  if (existing?.analysis) {
+  const savedVersion = (existing?.analysis as { promptVersion?: number } | null)?.promptVersion;
+  if (existing?.analysis && savedVersion === PROMPT_VERSION) {
     return { job: existing, cached: true };
   }
 
@@ -78,12 +87,14 @@ export async function analyzePosting(postingText: string) {
   if (!analysis) analysis = await askModel(postingText);
   if (!analysis) throw new Error("AI_FAILED");
 
-  // 3. Save it on the Job row (create the row if it doesn't exist yet).
+  // 3. Save it with the version stamp.
+  const saved = { ...analysis, promptVersion: PROMPT_VERSION };
   const job = await prisma.job.upsert({
     where: { postingHash: hash },
-    update: { analysis },
-    create: { postingHash: hash, postingText: postingText.trim(), analysis },
+    update: { analysis: saved },
+    create: { postingHash: hash, postingText: postingText.trim(), analysis: saved },
   });
+
   return { job, cached: false };
 }
 

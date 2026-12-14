@@ -24,7 +24,11 @@ const ALIASES: Record<string, string[]> = {
   javascript: ["js"],
   typescript: ["ts"],
   aws: ["amazon web services"],
-  "node.js": ["node", "nodejs"],
+  "node.js": ["nodejs"],
+  react: ["reactjs", "react.js"],
+  reactjs: ["react", "react.js"],
+  html5: ["html"],
+  golang: ["go"],
 };
 
 // Lowercase everything, turn punctuation into spaces, and pad with spaces.
@@ -107,11 +111,30 @@ export function scoreMatch(analysis: Analysis, resumeText: string, userGpa: numb
     else missingPreferred.push(skill);
   }
 
+    // "Several of the following": having 3 of them (or all, if the list is shorter) is full credit.
+  let anyOfMatched = 0;
+  for (const skill of analysis.anyOfSkills) {
+    if (resumeHasSkill(resumeText, skill)) {
+      matchedSkills.push(skill);
+      anyOfMatched++;
+    } else {
+      missingPreferred.push(skill);
+    }
+  }
+
   // Required skills are worth 2 points, preferred are worth 1.
+  // Required skills are worth 2 points, preferred are worth 1.
+  // The whole "pick some" list counts like one required skill (2 points).
   const required = analysis.requiredSkills.length;
   const preferred = analysis.preferredSkills.length;
-  const total = required * 2 + preferred;
-  const earned = (required - missingRequired.length) * 2 + (preferred - missingPreferred.length);
+  const hasAnyOf = analysis.anyOfSkills.length > 0;
+  const anyOfNeeded = Math.min(3, analysis.anyOfSkills.length);
+
+  const total = required * 2 + preferred + (hasAnyOf ? 2 : 0);
+  const earned =
+    (required - missingRequired.length) * 2 +
+    (preferred - missingPreferred.length + (analysis.anyOfSkills.length - anyOfMatched)) +
+    (hasAnyOf ? 2 * Math.min(1, anyOfMatched / anyOfNeeded) : 0);
   const score = total === 0 ? 100 : Math.round((100 * earned) / total);
 
   return { score, matchedSkills, missingRequired, missingPreferred, flags: buildFlags(analysis, userGpa) };
