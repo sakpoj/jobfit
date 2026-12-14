@@ -1,3 +1,6 @@
+import { analyzePosting, getJobAnalysis } from "../services/analyze";
+import { getProfile } from "../services/profile";
+import { scoreMatch } from "../services/match";
 import { Router } from "express";
 import { z } from "zod";
 import { requireAuth } from "../middleware/requireAuth";
@@ -26,5 +29,22 @@ router.post("/analyze", async (req, res) => {
     throw err;
   }
 });
+router.post("/:id/match", async (req, res) => {
+  const jobId = Number(req.params.id);
+  if (!Number.isInteger(jobId)) {
+    return res.status(400).json({ error: "Job id must be a number" });
+  }
 
+  const analysis = await getJobAnalysis(jobId);
+  if (!analysis) {
+    return res.status(404).json({ error: "Job not found or not analyzed yet" });
+  }
+
+  const profile = await getProfile(res.locals.userId);
+  if (!profile.resumeText) {
+    return res.status(400).json({ error: "Upload your resume first with PUT /profile" });
+  }
+
+  res.json(scoreMatch(analysis, profile.resumeText, profile.gpa));
+});
 export default router;

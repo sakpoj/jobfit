@@ -84,6 +84,13 @@ export async function analyzePosting(postingText: string) {
     update: { analysis },
     create: { postingHash: hash, postingText: postingText.trim(), analysis },
   });
-
   return { job, cached: false };
+}
+
+// Load a saved job's analysis and double-check it still fits the schema.
+export async function getJobAnalysis(jobId: number): Promise<Analysis | null> {
+  const job = await prisma.job.findUnique({ where: { id: jobId } });
+  if (!job?.analysis) return null;
+  const result = analysisSchema.safeParse(job.analysis);
+  return result.success ? result.data : null;
 }
