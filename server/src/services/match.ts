@@ -29,6 +29,8 @@ const ALIASES: Record<string, string[]> = {
   reactjs: ["react", "react.js"],
   html5: ["html"],
   golang: ["go"],
+  "llm apis": ["llm", "llms", "gemini", "openai", "claude", "gpt"],
+  llm: ["llms", "gemini", "openai", "claude", "gpt"],
 };
 
 // Lowercase everything, turn punctuation into spaces, and pad with spaces.
@@ -97,45 +99,74 @@ export function buildFlags(analysis: Analysis, userGpa: number | null): Flag[] {
   return flags;
 }
 
+type Part = { earned: number; total: number };
+
 export function scoreMatch(analysis: Analysis, resumeText: string, userGpa: number | null): MatchResult {
   const matchedSkills: string[] = [];
   const missingRequired: string[] = [];
   const missingPreferred: string[] = [];
+  const req: Part = { earned: 0, total: 0 };
+  const pref: Part = { earned: 0, total: 0 };
 
   for (const skill of analysis.requiredSkills) {
-    if (resumeHasSkill(resumeText, skill)) matchedSkills.push(skill);
-    else missingRequired.push(skill);
-  }
-  for (const skill of analysis.preferredSkills) {
-    if (resumeHasSkill(resumeText, skill)) matchedSkills.push(skill);
-    else missingPreferred.push(skill);
+    req.total++;
+    if (resumeHasSkill(resumeText, skill)) {
+      req.earned++;
+      matchedSkills.push(skill);
+    } else {
+      missingRequired.push(skill);
+    }
   }
 
-    // "Several of the following": having 3 of them (or all, if the list is shorter) is full credit.
-  let anyOfMatched = 0;
-  for (const skill of analysis.anyOfSkills) {
+  for (const skill of analysis.preferredSkills) {
+    pref.total++;
     if (resumeHasSkill(resumeText, skill)) {
+      pref.earned++;
       matchedSkills.push(skill);
-      anyOfMatched++;
     } else {
       missingPreferred.push(skill);
     }
   }
 
-  // Required skills are worth 2 points, preferred are worth 1.
-  // Required skills are worth 2 points, preferred are worth 1.
-  // The whole "pick some" list counts like one required skill (2 points).
-  const required = analysis.requiredSkills.length;
-  const preferred = analysis.preferredSkills.length;
-  const hasAnyOf = analysis.anyOfSkills.length > 0;
-  const anyOfNeeded = Math.min(3, analysis.anyOfSkills.length);
+  // Each group counts as ONE item. Full credit once you have "need" of its skills.
+  for (const group of analysis.skillGroups) {
+    if (group.skills.length === 0) continue;
+    const part = group.required ? req : pref;
+    const missingList = group.required ? missingRequired : missingPreferred;
+    const need = Math.max(1, Math.min(group.need, group.skills.length));
 
-  const total = required * 2 + preferred + (hasAnyOf ? 2 : 0);
-  const earned =
-    (required - missingRequired.length) * 2 +
-    (preferred - missingPreferred.length + (analysis.anyOfSkills.length - anyOfMatched)) +
-    (hasAnyOf ? 2 * Math.min(1, anyOfMatched / anyOfNeeded) : 0);
-  const score = total === 0 ? 100 : Math.round((100 * earned) / total);
+    const have = group.skills.filter((s) => resumeHasSkill(resumeText, s));
+    const lacking = group.skills.filter((s) => !have.includes(s));
+    matchedSkills.push(...have);
 
-  return { score, matchedSkills, missingRequired, missingPreferred, flags: buildFlags(analysis, userGpa) };
+    part.total++;
+    part.earned += Math.min(1, have.length / need);
+
+    // Only show what's missing if the group isn't satisfied yet.
+    if (have.length < need) {
+      missingList.push(
+        need === 1
+          ? `one of: ${lacking.join(" / ")}`
+          : `${need - have.length} more of: ${lacking.join(" / ")}`
+      );
+    }
+  }
+
+  // Requirements are 70% of the score, bonus skills are 30%.
+  // If a posting only has one kind, that kind is the whole score.
+  const reqRatio = req.total === 0 ? null : req.earned / req.total;
+  const prefRatio = pref.total === 0 ? null : pref.earned / pref.total;
+
+  let ratio = 1;
+  if (reqRatio !== null && prefRatio !== null) ratio = 0.7 * reqRatio + 0.3 * prefRatio;
+  else if (reqRatio !== null) ratio = reqRatio;
+  else if (prefRatio !== null) ratio = prefRatio;
+
+  return {
+    score: Math.round(100 * ratio),
+    matchedSkills,
+    missingRequired,
+    missingPreferred,
+    flags: buildFlags(analysis, userGpa),
+  };
 }

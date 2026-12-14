@@ -1,10 +1,9 @@
-import { analyzePosting, getJobAnalysis } from "../services/analyze";
-import { getProfile } from "../services/profile";
-import { scoreMatch } from "../services/match";
 import { Router } from "express";
 import { z } from "zod";
 import { requireAuth } from "../middleware/requireAuth";
-import { analyzePosting } from "../services/analyze";
+import { analyzePosting, getJobAnalysis } from "../services/analyze";
+import { getProfile } from "../services/profile";
+import { scoreMatch } from "../services/match";
 
 const router = Router();
 router.use(requireAuth);
@@ -29,6 +28,7 @@ router.post("/analyze", async (req, res) => {
     throw err;
   }
 });
+
 router.post("/:id/match", async (req, res) => {
   const jobId = Number(req.params.id);
   if (!Number.isInteger(jobId)) {
@@ -47,4 +47,5 @@ router.post("/:id/match", async (req, res) => {
 
   res.json(scoreMatch(analysis, profile.resumeText, profile.gpa));
 });
+
 export default router;

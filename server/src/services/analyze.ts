@@ -5,7 +5,14 @@ import { prisma } from "../db";
 import { hashPosting } from "./applications";
 
 // Bump this whenever the prompt or schema changes, so old cached answers get redone.
-const PROMPT_VERSION = 2;
+const PROMPT_VERSION = 3;
+
+// A list where you only need some of the skills, e.g. "AWS, GCP, or Azure" (need 1).
+const skillGroupSchema = z.object({
+  skills: z.array(z.string()),
+  need: z.number(),
+  required: z.boolean(),
+});
 
 // The "form" the AI must fill out. null means "the posting doesn't say."
 export const analysisSchema = z.object({
@@ -13,7 +20,7 @@ export const analysisSchema = z.object({
   company: z.string().nullable(),
   requiredSkills: z.array(z.string()),
   preferredSkills: z.array(z.string()),
-  anyOfSkills: z.array(z.string()),
+  skillGroups: z.array(skillGroupSchema),
   minYearsExperience: z.number().nullable(),
   minGpa: z.number().nullable(),
   clearanceRequired: z.boolean(),
@@ -30,7 +37,7 @@ if (!process.env.GEMINI_API_KEY) {
 }
 
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-const MODEL = process.env.GEMINI_MODEL ?? "gemini-2.5-flash";
+const MODEL = process.env.GEMINI_MODEL ?? "gemini-3.5-flash-lite";
 
 function buildPrompt(postingText: string): string {
   return `You extract facts from job postings.
@@ -42,7 +49,12 @@ Rules:
 - Split combined items: "Node.js/Express" -> "Node.js" and "Express".
 - Use the common name: "ReactJS" -> "React", "Golang" -> "Go".
 - requiredSkills are must-haves. preferredSkills are "nice to have" / "bonus" / "a plus".
-- If the posting lists skills with "several of", "any of", "some of", or "one or more of", put that list in anyOfSkills, not requiredSkills. No single one of them is mandatory.
+- Some lists are alternatives where you don't need every skill. Put each one in skillGroups instead of requiredSkills/preferredSkills:
+  - "several of the following: A, B, C, D" -> { "skills": ["A","B","C","D"], "need": 3 }
+  - "AWS, GCP, or Azure" -> { "skills": ["AWS","GCP","Azure"], "need": 1 }
+  - Examples after "e.g.", "for example", "such as", or in parentheses -> include the general skill plus the examples, need 1. "Calling LLM APIs (OpenAI, Anthropic, etc.)" -> { "skills": ["LLM APIs","OpenAI","Anthropic"], "need": 1 }
+  - Set "required": true if the list is under required/minimum qualifications, false if under preferred/nice to have.
+  - A skill inside a group must not also appear in requiredSkills or preferredSkills.
 - minYearsExperience: the smallest number of years required, e.g. "2+ years" -> 2, "6 months" -> 0.5.
 - Salary as plain yearly numbers, e.g. 95000.
 

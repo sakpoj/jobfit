@@ -10,7 +10,7 @@ function makeAnalysis(changes: Partial<Analysis> = {}): Analysis {
     company: null,
     requiredSkills: [],
     preferredSkills: [],
-    anyOfSkills: [],
+    skillGroups: [],
     minYearsExperience: null,
     minGpa: null,
     clearanceRequired: false,
@@ -39,12 +39,36 @@ test("handles C++ and Node.js, even at the end of a sentence", () => {
   assert.equal(resumeHasSkill("Wrote services in C++ and Node.js.", "Node.js"), true);
 });
 
-test("required skills count double", () => {
+test("ReactJS matches React", () => {
+  assert.equal(resumeHasSkill("Built the UI in React", "ReactJS"), true);
+});
+
+test("Kubernetes node groups is not Node.js", () => {
+  assert.equal(resumeHasSkill("Provisioned managed node groups on EKS", "Node.js"), false);
+});
+
+test("requirements are 70% of the score, bonus skills 30%", () => {
   const analysis = makeAnalysis({ requiredSkills: ["Java", "Python"], preferredSkills: ["Docker"] });
   const result = scoreMatch(analysis, "I know Java and Docker", null);
-  // earned: Java 2 + Docker 1 = 3. total: 2 + 2 + 1 = 5. 3/5 = 60
-  assert.equal(result.score, 60);
+  // required: 1 of 2 = 0.5 -> 0.7 * 0.5 = 0.35. preferred: 1 of 1 -> 0.3. total 0.65
+  assert.equal(result.score, 65);
   assert.deepEqual(result.missingRequired, ["Python"]);
+});
+
+test("having 3 of a 'several of' list is full credit", () => {
+  const analysis = makeAnalysis({
+    skillGroups: [{ skills: ["Java", "Python", "React", "MongoDB", "CSS"], need: 3, required: true }],
+  });
+  assert.equal(scoreMatch(analysis, "Java, Python, React", null).score, 100);
+});
+
+test("one cloud from 'AWS, GCP, or Azure' is enough, and the others aren't listed as missing", () => {
+  const analysis = makeAnalysis({
+    skillGroups: [{ skills: ["AWS", "GCP", "Azure"], need: 1, required: false }],
+  });
+  const result = scoreMatch(analysis, "Deployed on AWS", null);
+  assert.equal(result.score, 100);
+  assert.deepEqual(result.missingPreferred, []);
 });
 
 test("GPA below the cutoff is a blocker", () => {
@@ -59,18 +83,4 @@ test("unknown GPA is only a warning", () => {
 
 test("a posting with no requirements has no flags", () => {
   assert.equal(buildFlags(makeAnalysis(), 3.5).length, 0);
-});
-
-test("ReactJS matches React", () => {
-  assert.equal(resumeHasSkill("Built the UI in React", "ReactJS"), true);
-});
-
-test("having 3 of a 'several of' list is full credit", () => {
-  const analysis = makeAnalysis({ anyOfSkills: ["Java", "Python", "React", "MongoDB", "CSS"] });
-  const result = scoreMatch(analysis, "Java, Python, React", null);
-  assert.equal(result.score, 100);
-});
-
-test("Kubernetes node groups is not Node.js", () => {
-  assert.equal(resumeHasSkill("Provisioned managed node groups on EKS", "Node.js"), false);
 });
