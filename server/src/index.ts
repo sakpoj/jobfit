@@ -1,4 +1,5 @@
-import express, { type Request, type Response, type NextFunction } from "express";
+import path from "node:path";
+import express, { Router, type Request, type Response, type NextFunction } from "express";
 import { prisma } from "./db";
 import authRouter from "./routes/auth";
 import applicationsRouter from "./routes/applications";
@@ -6,28 +7,42 @@ import jobsRouter from "./routes/jobs";
 import profileRouter from "./routes/profile";
 
 const app = express();
-const PORT = 3000;
+
+// Render picks the port. Locally it's 3000.
+const PORT = Number(process.env.PORT ?? 3000);
+
+// On Render, every request passes through Render's front door (a proxy) first.
+// This tells Express to read the visitor's real address from the note the proxy adds.
+// Without it, every visitor looks like the same address, and one person's
+// failed logins would lock EVERYONE out.
+app.set("trust proxy", 1);
 
 app.use(express.json());
 
-// Health checks
-app.get("/health", (req, res) => {
+// All API routes live under /api
+const api = Router();
+
+api.get("/health", (req, res) => {
   res.json({ status: "ok" });
 });
 
-app.get("/health/db", async (req, res) => {
+api.get("/health/db", async (req, res) => {
   const userCount = await prisma.user.count();
   res.json({ database: "connected", users: userCount });
 });
 
-// Feature routes
-app.use("/auth", authRouter);
-app.use("/applications", applicationsRouter);
-app.use("/jobs", jobsRouter);
-app.use("/profile", profileRouter);
+api.use("/auth", authRouter);
+api.use("/applications", applicationsRouter);
+api.use("/jobs", jobsRouter);
+api.use("/profile", profileRouter);
 
-// Error catcher: runs whenever any route throws an error nobody handled.
-// Full details go to YOUR terminal. The user only sees a plain message.
+app.use("/api", api);
+
+// Everything that isn't /api: serve the built React website.
+const webDist = path.resolve(process.cwd(), "../web/dist");
+app.use(express.static(webDist));
+
+// Error catcher: full details to YOUR terminal, a plain message to the user.
 app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
   console.error(err);
   res.status(500).json({ error: "Something went wrong on our end. Try again." });

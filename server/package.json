@@ -5,7 +5,9 @@
   "main": "index.js",
   "scripts": {
     "postinstall": "prisma skills sync || exit 0",
-    "test": "tsx --test \"tests/**/*.test.ts\""
+    "test": "tsx --test \"tests/**/*.test.ts\"",
+    "start": "tsx src/index.ts",
+    "build": "prisma generate"
   },
   "keywords": [],
   "author": "",
