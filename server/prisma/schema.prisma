@@ -1,0 +1,53 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id           Int           @id @default(autoincrement())
+  email        String        @unique
+  passwordHash String
+  gpa          Float?
+  createdAt    DateTime      @default(now())
+  resumes      Resume[]
+  applications Application[]
+}
+
+model Resume {
+  id        Int      @id @default(autoincrement())
+  text      String
+  createdAt DateTime @default(now())
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id])
+}
+
+model Job {
+  id           Int           @id @default(autoincrement())
+  postingHash  String        @unique
+  postingText  String
+  analysis     Json?
+  createdAt    DateTime      @default(now())
+  applications Application[]
+}
+
+model Application {
+  id         Int       @id @default(autoincrement())
+  status     String    @default("To apply")
+  appliedAt  DateTime?
+  followUpAt DateTime?
+  notes      String?
+  createdAt  DateTime  @default(now())
+  userId     Int
+  user       User      @relation(fields: [userId], references: [id])
+  jobId      Int
+  job        Job       @relation(fields: [jobId], references: [id])
+}
