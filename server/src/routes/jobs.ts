@@ -19,9 +19,14 @@ router.post("/analyze", async (req, res) => {
   }
 
   try {
-    const { job, cached } = await analyzePosting(parsed.data.postingText);
-    res.json({ jobId: job.id, cached, analysis: job.analysis });
+    const { job, cached, remainingToday } = await analyzePosting(parsed.data.postingText, res.locals.userId);
+    res.json({ jobId: job.id, cached, remainingToday, analysis: job.analysis });
   } catch (err) {
+    if (err instanceof Error && err.message === "RATE_LIMITED") {
+      return res.status(429).json({
+        error: "You've used all your AI analyses for today. Postings you've already analyzed still work.",
+      });
+    }
     if (err instanceof Error && err.message === "AI_FAILED") {
       return res.status(502).json({ error: "The AI gave an unusable answer twice. Try again." });
     }

@@ -1,4 +1,4 @@
-import express from "express";
+import express, { type Request, type Response, type NextFunction } from "express";
 import { prisma } from "./db";
 import authRouter from "./routes/auth";
 import applicationsRouter from "./routes/applications";
@@ -25,6 +25,13 @@ app.use("/auth", authRouter);
 app.use("/applications", applicationsRouter);
 app.use("/jobs", jobsRouter);
 app.use("/profile", profileRouter);
+
+// Error catcher: runs whenever any route throws an error nobody handled.
+// Full details go to YOUR terminal. The user only sees a plain message.
+app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  console.error(err);
+  res.status(500).json({ error: "Something went wrong on our end. Try again." });
+});
 
 app.listen(PORT, () => {
   console.log(`Server running at http://localhost:${PORT}`);

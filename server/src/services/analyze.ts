@@ -7,6 +7,9 @@ import { hashPosting } from "./applications";
 // Bump this whenever the prompt or schema changes, so old cached answers get redone.
 const PROMPT_VERSION = 4;
 
+// How many uncached AI analyses one user can run in 24 hours.
+const DAILY_AI_LIMIT = Number(process.env.DAILY_AI_LIMIT ?? 20);
+
 // A list where you only need some of the skills, e.g. "AWS, GCP, or Azure" (need 1).
 const skillGroupSchema = z.object({
   skills: z.array(z.string()),
@@ -86,22 +89,34 @@ async function askModel(postingText: string): Promise<Analysis | null> {
   }
 }
 
-export async function analyzePosting(postingText: string) {
-  const hash = hashPosting(postingText);
+// Count this user's AI calls in the last 24 hours.
+async function aiCallsInLastDay(userId: number): Promise<number> {
+  const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  return prisma.aiCall.count({ where: { userId, createdAt: { gte: since } } });
+}
 
-  // 1. Cache: reuse the saved answer, but only if it came from the current prompt version.
+export async function analyzePosting(postingText: string, userId: number) {
+  const hash = hashPosting(postingText);
+  const used = await aiCallsInLastDay(userId);
+
+  // 1. Cache: reuse the saved answer if it came from the current prompt version. Free, no limit.
   const existing = await prisma.job.findUnique({ where: { postingHash: hash } });
   const savedVersion = (existing?.analysis as { promptVersion?: number } | null)?.promptVersion;
   if (existing?.analysis && savedVersion === PROMPT_VERSION) {
-    return { job: existing, cached: true };
+    return { job: existing, cached: true, remainingToday: Math.max(0, DAILY_AI_LIMIT - used) };
   }
 
-  // 2. Ask the AI. If the answer fails the check, ask one more time.
+  // 2. Daily limit check, then punch the time card BEFORE calling the AI,
+  //    so failed calls count too (otherwise failures would be a free loophole).
+  if (used >= DAILY_AI_LIMIT) throw new Error("RATE_LIMITED");
+  await prisma.aiCall.create({ data: { userId } });
+
+  // 3. Ask the AI. If the answer fails the check, ask one more time.
   let analysis = await askModel(postingText);
   if (!analysis) analysis = await askModel(postingText);
   if (!analysis) throw new Error("AI_FAILED");
 
-  // 3. Save it with the version stamp.
+  // 4. Save it with the version stamp.
   const saved = { ...analysis, promptVersion: PROMPT_VERSION };
   const job = await prisma.job.upsert({
     where: { postingHash: hash },
@@ -109,7 +124,7 @@ export async function analyzePosting(postingText: string) {
     create: { postingHash: hash, postingText: postingText.trim(), analysis: saved },
   });
 
-  return { job, cached: false };
+  return { job, cached: false, remainingToday: Math.max(0, DAILY_AI_LIMIT - used - 1) };
 }
 
 // Load a saved job's analysis and double-check it still fits the schema.

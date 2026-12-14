@@ -1,8 +1,19 @@
+import { rateLimit } from "express-rate-limit";
 import { Router } from "express";
 import { z } from "zod";
 import { signup, login } from "../services/auth";
 
 const router = Router();
+
+// 10 login/signup attempts per 15 minutes from the same address.
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: { error: "Too many attempts. Try again in 15 minutes." },
+});
+router.use(authLimiter);
 
 const credentialsSchema = z.object({
   email: z.email(),

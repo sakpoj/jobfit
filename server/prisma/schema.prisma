@@ -20,6 +20,7 @@ model User {
   createdAt    DateTime      @default(now())
   resumes      Resume[]
   applications Application[]
+  aiCalls      AiCall[]
 }
 
 model Resume {
@@ -50,4 +51,11 @@ model Application {
   user       User      @relation(fields: [userId], references: [id])
   jobId      Int
   job        Job       @relation(fields: [jobId], references: [id])
+}
+
+model AiCall {
+  id        Int      @id @default(autoincrement())
+  createdAt DateTime @default(now())
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id])
 }
