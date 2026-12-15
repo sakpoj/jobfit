@@ -5,7 +5,7 @@ import { prisma } from "../db";
 import { hashPosting } from "./applications";
 
 // Bump this whenever the prompt or schema changes, so old cached answers get redone.
-const PROMPT_VERSION = 4;
+const PROMPT_VERSION = 5;
 
 // How many uncached AI analyses one user can run in 24 hours.
 const DAILY_AI_LIMIT = Number(process.env.DAILY_AI_LIMIT ?? 20);
@@ -60,6 +60,7 @@ Rules:
   - Examples after "e.g.", "for example", "such as", or in parentheses -> include the general skill plus the examples, need 1. "Calling LLM APIs (OpenAI, Anthropic, etc.)" -> { "skills": ["LLM APIs","OpenAI","Anthropic"], "need": 1 }
   - Set "required": true if the list is under required/minimum qualifications, false if under preferred/nice to have.
   - A skill inside a group must not also appear in requiredSkills or preferredSkills.
+  - Lists joined by "and", or a plain comma list with no "or", "any of", or "several of", are NOT groups. Every skill in them is listed separately.
 - minYearsExperience: the smallest number of years required, e.g. "2+ years" -> 2, "6 months" -> 0.5.
 - Salary as plain yearly numbers, e.g. 95000.
 
@@ -106,7 +107,7 @@ export async function analyzePosting(postingText: string, userId: number) {
     return { job: existing, cached: true, remainingToday: Math.max(0, DAILY_AI_LIMIT - used) };
   }
 
-  // 2. Daily limit check, then punch the time card BEFORE calling the AI,
+  // 2. Daily limit check, then log the call BEFORE asking the AI,
   //    so failed calls count too (otherwise failures would be a free loophole).
   if (used >= DAILY_AI_LIMIT) throw new Error("RATE_LIMITED");
   await prisma.aiCall.create({ data: { userId } });
